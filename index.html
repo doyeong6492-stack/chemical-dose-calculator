@@ -71,6 +71,21 @@ footer{margin-top:8px}
 .cylinder-result{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:#52737f}
 .cylinder-result strong{font-size:18px;color:#087e93}
 .cylinder-result .sep{color:#b3cbd1}
+
+/* v1.8: compact level-based refill estimate */
+.level-box{margin-top:12px;border-top:1px solid #cfe5e9;padding-top:10px}
+.level-box summary{list-style:none;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:750;color:#52737f;cursor:pointer}
+.level-box summary::-webkit-details-marker{display:none}
+.level-box summary::after{content:'⌄';font-size:18px;line-height:1}
+.level-box[open] summary::after{content:'⌃'}
+.level-body{margin-top:10px}
+.level-fields{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.level-fields label{display:block;font-size:11.5px;font-weight:700;color:#52737f;margin-bottom:5px}
+.level-fields input{height:40px;font-size:19px;padding:0 9px;border-radius:10px}
+.level-meta{font-size:11px;color:#718995;margin-top:7px;line-height:1.5}
+.level-result{margin-top:8px;font-size:12px;color:#52737f;line-height:1.65}
+.level-result strong{font-size:19px;color:#087e93}
+.level-result .warning{color:#b65c27}
 </style>
 </head>
 <body>
@@ -97,6 +112,13 @@ footer{margin-top:8px}
 <div class="cylinder-result"><span>예상 남은 시간 <strong id="cylinderHours">—</strong></span></div>
 <div class="cylinder-meta">계산 참고용 · 실제 용기 무게와 사용량 변동에 따라 차이가 있습니다.</div>
 </div></details>
+<details id="levelBox" class="level-box hidden"><summary>약품 탱크 교체 예상</summary>
+<div class="level-body">
+<div class="level-fields"><div><label for="levelBefore">24시간 전 수위 (m)</label><input id="levelBefore" type="text" inputmode="decimal" autocomplete="off" placeholder="예: 1.56"></div><div><label for="levelNow">현재 수위 (m)</label><input id="levelNow" type="text" inputmode="decimal" autocomplete="off" placeholder="예: 1.49"></div></div>
+<div class="level-meta">교체 기준 <strong id="levelThreshold">0.28m</strong> · 최근 24시간 수위 변화 기준</div>
+<div class="level-result" aria-live="polite"><span id="levelResult">두 수위를 입력해 주세요.</span></div>
+<div class="level-meta">추정치입니다. 보충·유량 변동·수위계 오차에 따라 실제 교체 시점은 달라질 수 있습니다.</div>
+</div></details>
 </section>
 <p class="helper"><strong>계산 참고용</strong> · SCADA 표시 및 현장 실측값과 비교해 주세요. 실제 투입 조정은 사업소 운전 기준에 따라 판단해야 합니다.</p>
 <details><summary>계산 기준 확인</summary><p id="formula">응집제: (합산유량 × ppm) ÷ 60,000 = L/min<br>10초당 mL: (합산유량 × ppm) ÷ 360</p><p>응집제의 약품 농도·밀도 보정 여부는 현장 적용 기준에 따라 달라질 수 있습니다. 차염은 유효염소 12%, 밀도 1 kg/L를 가정한 잠정식입니다. 실제 운전값에 적용하기 전 약품 사양과 계산 기준을 확인하세요.</p></details>
@@ -106,17 +128,34 @@ footer{margin-top:8px}
 <script>
 (()=>{'use strict';
 const KEY='chemical-dose-calculator:v1';
-const defaults={tab:'coagulant',stage:'pre',flow:'',ppm:{coagulant:'',pre:'',mid:'',post:'',hypochlorite:''},cylinderWeight:''};
+const defaults={tab:'coagulant',stage:'pre',flow:'',ppm:{coagulant:'',pre:'',mid:'',post:'',hypochlorite:''},cylinderWeight:'',levels:{coagulant:{before:'',now:''},hypochlorite:{before:'',now:''}}};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(_){saved={}}
-const state={...defaults,...saved,ppm:{...defaults.ppm,...(saved.ppm||{})}};
+const state={...defaults,...saved,ppm:{...defaults.ppm,...(saved.ppm||{})},levels:{coagulant:{...defaults.levels.coagulant,...(saved.levels?.coagulant||{})},hypochlorite:{...defaults.levels.hypochlorite,...(saved.levels?.hypochlorite||{})}}};
 if(!['coagulant','chlorine','hypochlorite'].includes(state.tab))state.tab='coagulant';
 if(!['pre','mid','post'].includes(state.stage))state.stage='pre';
 const $=id=>document.getElementById(id);
-const flowEl=$('flow'),ppmEl=$('ppm'),stages=$('stages'),desc=$('description'),cylinderWeightEl=$('cylinderWeight');
+const flowEl=$('flow'),ppmEl=$('ppm'),stages=$('stages'),desc=$('description'),cylinderWeightEl=$('cylinderWeight'),levelBeforeEl=$('levelBefore'),levelNowEl=$('levelNow');
 function currentKey(){return state.tab==='chlorine'?state.stage:state.tab}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(_){}}
 function parseValue(raw){const s=String(raw).trim().replaceAll(',','');if(!s||!/^\d+(?:\.\d*)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)&&n>=0?n:null}
 function output(value,digits){return value===null||!Number.isFinite(value)?'—':value.toLocaleString('ko-KR',{minimumFractionDigits:digits,maximumFractionDigits:digits})}
+function updateLevel(){
+ if(state.tab==='chlorine')return;
+ const threshold=state.tab==='coagulant'?0.28:0.20;
+ const before=parseValue(state.levels[state.tab].before),now=parseValue(state.levels[state.tab].now);
+ $('levelThreshold').textContent=threshold.toFixed(2)+'m';
+ const result=$('levelResult');
+ if(before===null||now===null){result.textContent='두 수위를 입력해 주세요.';return;}
+ if(now<=threshold){result.innerHTML='<strong class="warning">교체 기준 수위 도달</strong>';return;}
+ if(before<=now){result.textContent='수위 감소가 확인되지 않아 계산할 수 없습니다.';return;}
+ const drop=before-now;
+ // Ignore sub-centimeter changes: at two-decimal meter precision they are not reliable.
+ if(drop<0.01-1e-8){result.textContent='24시간 감소량이 0.01m 미만이라 추정이 어렵습니다.';return;}
+ const hours=(now-threshold)/drop*24;
+ const days=Math.floor(hours/24),remainHours=Math.floor(hours%24);
+ const warning=hours<=72?' class="warning"':'';
+ result.innerHTML='24시간 감소 <b>'+output(drop,2)+'m</b> · 예상 <strong'+warning+'>'+days+'일 '+remainHours+'시간</strong>'+(hours<=72?' · 교체 시기 주의':'');
+}
 function updateCylinder(){
  const flow=parseValue(state.flow),weight=parseValue(state.cylinderWeight);
  const rates=['pre','mid','post'].map(key=>{const ppm=parseValue(state.ppm[key]);return flow!==null&&ppm!==null?flow*ppm/1000:0});
@@ -136,18 +175,19 @@ if(valid){if(state.tab==='coagulant'){main=flow*ppm/60000;secondary=flow*ppm/360
 $('mainResult').textContent=output(main,2);$('secondaryResult').textContent=output(secondary,0);updateCylinder();
 }
 function render(){document.querySelectorAll('[data-tab]').forEach(el=>{let on=el.dataset.tab===state.tab;el.setAttribute('aria-selected',String(on));el.tabIndex=on?0:-1});
-$('cylinderBox').classList.toggle('hidden',!(state.tab==='chlorine'&&state.stage==='pre'));stages.classList.toggle('hidden',state.tab!=='chlorine');desc.classList.toggle('hidden',state.tab!=='hypochlorite');
+$('cylinderBox').classList.toggle('hidden',!(state.tab==='chlorine'&&state.stage==='pre'));$('levelBox').classList.toggle('hidden',state.tab==='chlorine');stages.classList.toggle('hidden',state.tab!=='chlorine');desc.classList.toggle('hidden',state.tab!=='hypochlorite');
 document.querySelectorAll('[data-stage]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.stage===state.stage)));
 $('secondaryBox').classList.toggle('hidden',state.tab!=='coagulant');$('mainResultLabel').textContent=state.tab==='coagulant'?'분당 목표 투입량':'시간당 목표 투입량';$('mainUnit').textContent=state.tab==='coagulant'?'L/min':state.tab==='chlorine'?'kg/h':'L/h';
 $('formula').innerHTML=state.tab==='coagulant'?'응집제: (합산유량 × ppm) ÷ 60,000 = L/min<br>10초당 mL: (합산유량 × ppm) ÷ 360':state.tab==='chlorine'?'염소: (합산유량 × ppm) ÷ 1,000 = kg/h':'차염: (합산유량 × ppm) ÷ (0.12 × 1,000) = L/h (현장 잠정식)';
-flowEl.value=state.flow;ppmEl.value=state.ppm[currentKey()]??'';cylinderWeightEl.value=state.cylinderWeight??'';update();}
+flowEl.value=state.flow;ppmEl.value=state.ppm[currentKey()]??'';cylinderWeightEl.value=state.cylinderWeight??'';if(state.tab!=='chlorine'){levelBeforeEl.value=state.levels[state.tab].before;levelNowEl.value=state.levels[state.tab].now;updateLevel();}update();}
 document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{state.tab=btn.dataset.tab;persist();render()}));
 document.querySelectorAll('[data-stage]').forEach(btn=>btn.addEventListener('click',()=>{state.stage=btn.dataset.stage;persist();render()}));
 flowEl.addEventListener('input',()=>{state.flow=flowEl.value;persist();update()});ppmEl.addEventListener('input',()=>{state.ppm[currentKey()]=ppmEl.value;persist();update()});cylinderWeightEl.addEventListener('input',()=>{state.cylinderWeight=cylinderWeightEl.value;persist();updateCylinder()});
+for(const [el,field] of [[levelBeforeEl,'before'],[levelNowEl,'now']]){el.addEventListener('input',()=>{if(state.tab==='chlorine')return;state.levels[state.tab][field]=el.value;persist();updateLevel();});}
 // Android Chrome: click/focus on editable text selects full old value, so typing replaces it.
-for(const el of [flowEl,ppmEl,cylinderWeightEl]){el.addEventListener('focus',()=>{if(el.value){requestAnimationFrame(()=>{try{el.select()}catch(_){}})}});el.addEventListener('click',()=>{if(el.value){try{el.select()}catch(_){}}});}
+for(const el of [flowEl,ppmEl,cylinderWeightEl,levelBeforeEl,levelNowEl]){el.addEventListener('focus',()=>{if(el.value){requestAnimationFrame(()=>{try{el.select()}catch(_){}})}});el.addEventListener('click',()=>{if(el.value){try{el.select()}catch(_){}}});}
 render();
-if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v1.7-cylinder').catch(()=>{}));}
+if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v1.8-level').catch(()=>{}));}
 })();
 </script>
 </body></html>
