@@ -57,6 +57,20 @@ input{height:47px}
 .helper{margin-top:9px;line-height:1.3}
 details{margin-top:9px;padding-top:8px}
 footer{margin-top:8px}
+/* v1.7: compact chlorine cylinder estimate, shown only for pre-chlorine */
+.cylinder{margin-top:12px;border-top:1px solid #cfe5e9;padding-top:10px}
+.cylinder summary{list-style:none;display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:750;color:#52737f;cursor:pointer}
+.cylinder summary::-webkit-details-marker{display:none}
+.cylinder summary::after{content:'⌄';font-size:18px;line-height:1}
+.cylinder[open] summary::after{content:'⌃'}
+.cylinder-body{margin-top:10px}
+.cylinder-row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.cylinder-row label{font-size:12px;color:#52737f;font-weight:700}
+.cylinder-row input{width:120px;height:40px;font-size:19px;padding:0 9px;border-radius:10px;text-align:right}
+.cylinder-meta{font-size:11px;color:#718995;margin-top:5px;line-height:1.5}
+.cylinder-result{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:#52737f}
+.cylinder-result strong{font-size:18px;color:#087e93}
+.cylinder-result .sep{color:#b3cbd1}
 </style>
 </head>
 <body>
@@ -75,6 +89,14 @@ footer{margin-top:8px}
 <section class="result" aria-live="polite" aria-label="계산 결과">
 <div class="result-part"><div id="mainResultLabel" class="result-label">분당 목표 투입량</div><div class="value-line"><span id="mainResult" class="value">—</span><span id="mainUnit" class="unit">L/min</span></div></div>
 <div id="secondaryBox" class="result-part"><div class="result-label">10초당 목표 투입량</div><div class="value-line"><span id="secondaryResult" class="value">—</span><span class="unit">mL/10초</span></div></div>
+<details id="cylinderBox" class="cylinder hidden"><summary>염소 용기 교체 예상</summary>
+<div class="cylinder-body">
+<div class="cylinder-row"><label for="cylinderWeight">현재 총중량 (kg)</label><input id="cylinderWeight" type="text" inputmode="decimal" autocomplete="off" placeholder="총중량"></div>
+<div class="cylinder-meta">용기 기준 무게 550kg · 전·중·후염소 사용량 자동 합산</div>
+<div class="cylinder-result"><span>합산 <strong id="cylinderUsage">—</strong> kg/h</span><span class="sep">·</span><span>잔량 <strong id="cylinderRemain">—</strong> kg</span></div>
+<div class="cylinder-result"><span>예상 남은 시간 <strong id="cylinderHours">—</strong></span></div>
+<div class="cylinder-meta">계산 참고용 · 실제 용기 무게와 사용량 변동에 따라 차이가 있습니다.</div>
+</div></details>
 </section>
 <p class="helper"><strong>계산 참고용</strong> · SCADA 표시 및 현장 실측값과 비교해 주세요. 실제 투입 조정은 사업소 운전 기준에 따라 판단해야 합니다.</p>
 <details><summary>계산 기준 확인</summary><p id="formula">응집제: (합산유량 × ppm) ÷ 60,000 = L/min<br>10초당 mL: (합산유량 × ppm) ÷ 360</p><p>응집제의 약품 농도·밀도 보정 여부는 현장 적용 기준에 따라 달라질 수 있습니다. 차염은 유효염소 12%, 밀도 1 kg/L를 가정한 잠정식입니다. 실제 운전값에 적용하기 전 약품 사양과 계산 기준을 확인하세요.</p></details>
@@ -84,37 +106,48 @@ footer{margin-top:8px}
 <script>
 (()=>{'use strict';
 const KEY='chemical-dose-calculator:v1';
-const defaults={tab:'coagulant',stage:'pre',flow:'',ppm:{coagulant:'',pre:'',mid:'',post:'',hypochlorite:''}};
+const defaults={tab:'coagulant',stage:'pre',flow:'',ppm:{coagulant:'',pre:'',mid:'',post:'',hypochlorite:''},cylinderWeight:''};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(_){saved={}}
 const state={...defaults,...saved,ppm:{...defaults.ppm,...(saved.ppm||{})}};
 if(!['coagulant','chlorine','hypochlorite'].includes(state.tab))state.tab='coagulant';
 if(!['pre','mid','post'].includes(state.stage))state.stage='pre';
 const $=id=>document.getElementById(id);
-const flowEl=$('flow'),ppmEl=$('ppm'),stages=$('stages'),desc=$('description');
+const flowEl=$('flow'),ppmEl=$('ppm'),stages=$('stages'),desc=$('description'),cylinderWeightEl=$('cylinderWeight');
 function currentKey(){return state.tab==='chlorine'?state.stage:state.tab}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(_){}}
 function parseValue(raw){const s=String(raw).trim().replaceAll(',','');if(!s||!/^\d+(?:\.\d*)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)&&n>=0?n:null}
 function output(value,digits){return value===null||!Number.isFinite(value)?'—':value.toLocaleString('ko-KR',{minimumFractionDigits:digits,maximumFractionDigits:digits})}
+function updateCylinder(){
+ const flow=parseValue(state.flow),weight=parseValue(state.cylinderWeight);
+ const rates=['pre','mid','post'].map(key=>{const ppm=parseValue(state.ppm[key]);return flow!==null&&ppm!==null?flow*ppm/1000:0});
+ const anyEntered=['pre','mid','post'].some(key=>parseValue(state.ppm[key])!==null);
+ const usage=flow!==null&&anyEntered?rates.reduce((a,b)=>a+b,0):null;
+ const remain=weight!==null?Math.max(0,weight-550):null;
+ $('cylinderUsage').textContent=output(usage,2);
+ $('cylinderRemain').textContent=output(remain,1);
+ const hours=usage!==null&&usage>0&&weight!==null&&weight>=550?remain/usage:null;
+ $('cylinderHours').textContent=hours===null?'—':`${output(hours,1)}시간 (약 ${Math.floor(hours/24)}일 ${Math.floor(hours%24)}시간)`;
+}
 function update(){const flow=parseValue(flowEl.value),ppm=parseValue(ppmEl.value);const valid=flow!==null&&ppm!==null;
 $('flowError').classList.toggle('show',flowEl.value.trim()!==''&&flow===null);
 $('ppmError').classList.toggle('show',ppmEl.value.trim()!==''&&ppm===null);
 let main=null,secondary=null;
 if(valid){if(state.tab==='coagulant'){main=flow*ppm/60000;secondary=flow*ppm/360}else if(state.tab==='chlorine'){main=flow*ppm/1000}else{main=flow*ppm/120}}
-$('mainResult').textContent=output(main,2);$('secondaryResult').textContent=output(secondary,0);
+$('mainResult').textContent=output(main,2);$('secondaryResult').textContent=output(secondary,0);updateCylinder();
 }
 function render(){document.querySelectorAll('[data-tab]').forEach(el=>{let on=el.dataset.tab===state.tab;el.setAttribute('aria-selected',String(on));el.tabIndex=on?0:-1});
-stages.classList.toggle('hidden',state.tab!=='chlorine');desc.classList.toggle('hidden',state.tab!=='hypochlorite');
+$('cylinderBox').classList.toggle('hidden',!(state.tab==='chlorine'&&state.stage==='pre'));stages.classList.toggle('hidden',state.tab!=='chlorine');desc.classList.toggle('hidden',state.tab!=='hypochlorite');
 document.querySelectorAll('[data-stage]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.stage===state.stage)));
 $('secondaryBox').classList.toggle('hidden',state.tab!=='coagulant');$('mainResultLabel').textContent=state.tab==='coagulant'?'분당 목표 투입량':'시간당 목표 투입량';$('mainUnit').textContent=state.tab==='coagulant'?'L/min':state.tab==='chlorine'?'kg/h':'L/h';
 $('formula').innerHTML=state.tab==='coagulant'?'응집제: (합산유량 × ppm) ÷ 60,000 = L/min<br>10초당 mL: (합산유량 × ppm) ÷ 360':state.tab==='chlorine'?'염소: (합산유량 × ppm) ÷ 1,000 = kg/h':'차염: (합산유량 × ppm) ÷ (0.12 × 1,000) = L/h (현장 잠정식)';
-flowEl.value=state.flow;ppmEl.value=state.ppm[currentKey()]??'';update();}
+flowEl.value=state.flow;ppmEl.value=state.ppm[currentKey()]??'';cylinderWeightEl.value=state.cylinderWeight??'';update();}
 document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{state.tab=btn.dataset.tab;persist();render()}));
 document.querySelectorAll('[data-stage]').forEach(btn=>btn.addEventListener('click',()=>{state.stage=btn.dataset.stage;persist();render()}));
-flowEl.addEventListener('input',()=>{state.flow=flowEl.value;persist();update()});ppmEl.addEventListener('input',()=>{state.ppm[currentKey()]=ppmEl.value;persist();update()});
+flowEl.addEventListener('input',()=>{state.flow=flowEl.value;persist();update()});ppmEl.addEventListener('input',()=>{state.ppm[currentKey()]=ppmEl.value;persist();update()});cylinderWeightEl.addEventListener('input',()=>{state.cylinderWeight=cylinderWeightEl.value;persist();updateCylinder()});
 // Android Chrome: click/focus on editable text selects full old value, so typing replaces it.
-for(const el of [flowEl,ppmEl]){el.addEventListener('focus',()=>{if(el.value){requestAnimationFrame(()=>{try{el.select()}catch(_){}})}});el.addEventListener('click',()=>{if(el.value){try{el.select()}catch(_){}}});}
+for(const el of [flowEl,ppmEl,cylinderWeightEl]){el.addEventListener('focus',()=>{if(el.value){requestAnimationFrame(()=>{try{el.select()}catch(_){}})}});el.addEventListener('click',()=>{if(el.value){try{el.select()}catch(_){}}});}
 render();
-if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v1.6-white').catch(()=>{}));}
+if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v1.7-cylinder').catch(()=>{}));}
 })();
 </script>
 </body></html>
