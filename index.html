@@ -115,7 +115,7 @@ footer{margin-top:8px}
 <details id="levelBox" class="level-box hidden"><summary>약품 탱크 교체 예상</summary>
 <div class="level-body">
 <div class="level-fields"><div><label for="levelBefore">24시간 전 수위 (m)</label><input id="levelBefore" type="text" inputmode="decimal" autocomplete="off" placeholder="예: 1.56"></div><div><label for="levelNow">현재 수위 (m)</label><input id="levelNow" type="text" inputmode="decimal" autocomplete="off" placeholder="예: 1.49"></div></div>
-<div class="level-meta">교체 기준 <strong id="levelThreshold">0.28m</strong> · 최근 24시간 수위 변화 기준</div>
+<div class="level-meta">교체 기준 <strong id="levelThreshold">0.30m</strong> · 최근 24시간 수위 변화 기준</div>
 <div class="level-result" aria-live="polite"><span id="levelResult">두 수위를 입력해 주세요.</span></div>
 <div class="level-meta">추정치입니다. 보충·유량 변동·수위계 오차에 따라 실제 교체 시점은 달라질 수 있습니다.</div>
 </div></details>
@@ -141,7 +141,7 @@ function parseValue(raw){const s=String(raw).trim().replaceAll(',','');if(!s||!/
 function output(value,digits){return value===null||!Number.isFinite(value)?'—':value.toLocaleString('ko-KR',{minimumFractionDigits:digits,maximumFractionDigits:digits})}
 function updateLevel(){
  if(state.tab==='chlorine')return;
- const threshold=state.tab==='coagulant'?0.28:0.20;
+ const threshold=0.30;
  const before=parseValue(state.levels[state.tab].before),now=parseValue(state.levels[state.tab].now);
  $('levelThreshold').textContent=threshold.toFixed(2)+'m';
  const result=$('levelResult');
@@ -187,7 +187,7 @@ for(const [el,field] of [[levelBeforeEl,'before'],[levelNowEl,'now']]){el.addEve
 // Android Chrome: click/focus on editable text selects full old value, so typing replaces it.
 for(const el of [flowEl,ppmEl,cylinderWeightEl,levelBeforeEl,levelNowEl]){el.addEventListener('focus',()=>{if(el.value){requestAnimationFrame(()=>{try{el.select()}catch(_){}})}});el.addEventListener('click',()=>{if(el.value){try{el.select()}catch(_){}}});}
 render();
-if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v1.8-level').catch(()=>{}));}
+if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v1.9-level-030').catch(()=>{}));}
 })();
 </script>
 </body></html>
