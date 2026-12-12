@@ -87,6 +87,16 @@ footer{margin-top:8px}
 .level-result strong{font-size:19px;color:#087e93}
 .level-result .warning{color:#b65c27}
 .estimate-confirm{height:40px;border:0;border-radius:10px;padding:0 16px;background:#078fa0;color:white;font-size:13px;font-weight:750;cursor:pointer;white-space:nowrap}.estimate-confirm:active{opacity:.8}.estimate-stamp{margin-top:8px;font-size:11px;color:#688591;line-height:1.5;font-variant-numeric:tabular-nums}
+/* v2.2: consistent one-line confirmation rows and horizontal alignment */
+.level-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:end;gap:9px}
+.level-fields>div{min-width:0}
+.level-fields input{min-width:0;width:100%}
+.level-fields .estimate-confirm{min-width:68px}
+.cylinder-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;align-items:center;gap:9px;width:100%}
+.cylinder-row label{min-width:0;line-height:1.35}
+.cylinder-row input{width:100%;min-width:0}
+.cylinder-row .estimate-confirm{min-width:68px}
+@media(max-width:360px){.level-fields,.cylinder-row{gap:6px}.estimate-confirm{padding:0 10px;min-width:55px!important}.level-fields label{font-size:10px}.cylinder-row label{font-size:11px}}
 </style>
 </head>
 <body>
