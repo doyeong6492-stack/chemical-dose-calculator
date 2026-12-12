@@ -64,9 +64,9 @@ footer{margin-top:8px}
 .cylinder summary::after{content:'⌄';font-size:18px;line-height:1}
 .cylinder[open] summary::after{content:'⌃'}
 .cylinder-body{margin-top:10px}
-.cylinder-row{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.cylinder-row{display:flex;align-items:center;gap:10px;justify-content:flex-start;flex-wrap:wrap}
 .cylinder-row label{font-size:12px;color:#52737f;font-weight:700}
-.cylinder-row input{width:120px;height:40px;font-size:19px;padding:0 9px;border-radius:10px;text-align:right}
+.cylinder-row input{width:112px;height:40px;font-size:19px;padding:0 9px;border-radius:10px;text-align:left}
 .cylinder-meta{font-size:11px;color:#718995;margin-top:5px;line-height:1.5}
 .cylinder-result{margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;font-size:12px;color:#52737f}
 .cylinder-result strong{font-size:18px;color:#087e93}
@@ -86,6 +86,7 @@ footer{margin-top:8px}
 .level-result{margin-top:8px;font-size:12px;color:#52737f;line-height:1.65}
 .level-result strong{font-size:19px;color:#087e93}
 .level-result .warning{color:#b65c27}
+.estimate-confirm{height:40px;border:0;border-radius:10px;padding:0 16px;background:#078fa0;color:white;font-size:13px;font-weight:750;cursor:pointer;white-space:nowrap}.estimate-confirm:active{opacity:.8}.estimate-stamp{margin-top:8px;font-size:11px;color:#688591;line-height:1.5;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -106,17 +107,19 @@ footer{margin-top:8px}
 <div id="secondaryBox" class="result-part"><div class="result-label">10초당 목표 투입량</div><div class="value-line"><span id="secondaryResult" class="value">—</span><span class="unit">mL/10초</span></div></div>
 <details id="cylinderBox" class="cylinder hidden"><summary>염소 용기 교체 예상</summary>
 <div class="cylinder-body">
-<div class="cylinder-row"><label for="cylinderWeight">현재 총중량 (kg)</label><input id="cylinderWeight" type="text" inputmode="decimal" autocomplete="off" placeholder="총중량"></div>
+<div class="cylinder-row"><label for="cylinderWeight">현재 총중량 (kg)</label><input id="cylinderWeight" type="text" inputmode="decimal" autocomplete="off" placeholder="총중량"><button type="button" class="estimate-confirm" id="cylinderConfirm">입력</button></div>
 <div class="cylinder-meta">용기 기준 무게 550kg · 전·중·후염소 사용량 자동 합산</div>
 <div class="cylinder-result"><span>합산 <strong id="cylinderUsage">—</strong> kg/h</span><span class="sep">·</span><span>잔량 <strong id="cylinderRemain">—</strong> kg</span></div>
 <div class="cylinder-result"><span>예상 남은 시간 <strong id="cylinderHours">—</strong></span></div>
+<div class="estimate-stamp" id="cylinderStamp">마지막 확인 · 기록 없음</div>
 <div class="cylinder-meta">계산 참고용 · 실제 용기 무게와 사용량 변동에 따라 차이가 있습니다.</div>
 </div></details>
 <details id="levelBox" class="level-box hidden"><summary>약품 탱크 교체 예상</summary>
 <div class="level-body">
-<div class="level-fields"><div><label for="levelBefore">24시간 전 수위 (m)</label><input id="levelBefore" type="text" inputmode="decimal" autocomplete="off" placeholder="예: 1.56"></div><div><label for="levelNow">현재 수위 (m)</label><input id="levelNow" type="text" inputmode="decimal" autocomplete="off" placeholder="예: 1.49"></div></div>
+<div class="level-fields"><div><label for="levelBefore">24시간 전 수위 (m)</label><input id="levelBefore" type="text" inputmode="decimal" autocomplete="off" placeholder="예: 1.56"></div><div><label for="levelNow">현재 수위 (m)</label><input id="levelNow" type="text" inputmode="decimal" autocomplete="off" placeholder="예: 1.49"></div><button type="button" class="estimate-confirm" id="levelConfirm">입력</button></div>
 <div class="level-meta">교체 기준 <strong id="levelThreshold">0.30m</strong> · 최근 24시간 수위 변화 기준</div>
 <div class="level-result" aria-live="polite"><span id="levelResult">두 수위를 입력해 주세요.</span></div>
+<div class="estimate-stamp" id="levelStamp">마지막 확인 · 기록 없음</div>
 <div class="level-meta">추정치입니다. 보충·유량 변동·수위계 오차에 따라 실제 교체 시점은 달라질 수 있습니다.</div>
 </div></details>
 </section>
@@ -128,19 +131,25 @@ footer{margin-top:8px}
 <script>
 (()=>{'use strict';
 const KEY='chemical-dose-calculator:v1';
-const defaults={tab:'coagulant',stage:'pre',flow:'',ppm:{coagulant:'',pre:'',mid:'',post:'',hypochlorite:''},cylinderWeight:'',levels:{coagulant:{before:'',now:''},hypochlorite:{before:'',now:''}}};
+const defaults={tab:'coagulant',stage:'pre',flow:'',ppm:{coagulant:'',pre:'',mid:'',post:'',hypochlorite:''},cylinderWeight:'',levels:{coagulant:{before:'',now:''},hypochlorite:{before:'',now:''}},estimateTimes:{coagulant:null,chlorine:null,hypochlorite:null}};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(_){saved={}}
-const state={...defaults,...saved,ppm:{...defaults.ppm,...(saved.ppm||{})},levels:{coagulant:{...defaults.levels.coagulant,...(saved.levels?.coagulant||{})},hypochlorite:{...defaults.levels.hypochlorite,...(saved.levels?.hypochlorite||{})}}};
+const state={...defaults,...saved,ppm:{...defaults.ppm,...(saved.ppm||{})},levels:{coagulant:{...defaults.levels.coagulant,...(saved.levels?.coagulant||{})},hypochlorite:{...defaults.levels.hypochlorite,...(saved.levels?.hypochlorite||{})}},estimateTimes:{...defaults.estimateTimes,...(saved.estimateTimes||{})}};
 if(!['coagulant','chlorine','hypochlorite'].includes(state.tab))state.tab='coagulant';
 if(!['pre','mid','post'].includes(state.stage))state.stage='pre';
 const $=id=>document.getElementById(id);
 const flowEl=$('flow'),ppmEl=$('ppm'),stages=$('stages'),desc=$('description'),cylinderWeightEl=$('cylinderWeight'),levelBeforeEl=$('levelBefore'),levelNowEl=$('levelNow');
 function currentKey(){return state.tab==='chlorine'?state.stage:state.tab}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(_){}}
+function formatStamp(value){if(!value)return '마지막 확인 · 기록 없음';const d=new Date(value);if(!Number.isFinite(d.getTime()))return '마지막 확인 · 기록 없음';const p=n=>String(n).padStart(2,'0');return `마지막 확인 · ${d.getFullYear()}.${p(d.getMonth()+1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`}
+function showStamp(type){$(type==='chlorine'?'cylinderStamp':'levelStamp').textContent=formatStamp(state.estimateTimes[type])}
+function markStamp(type,valid){if(!valid)return false;state.estimateTimes[type]=new Date().toISOString();persist();showStamp(type);return true}
+function validLevel(type){const x=state.levels[type];return parseValue(x.before)!==null&&parseValue(x.now)!==null}
+function validCylinder(){const flow=parseValue(state.flow),weight=parseValue(state.cylinderWeight);return flow!==null&&weight!==null&&weight>=550&&['pre','mid','post'].some(k=>parseValue(state.ppm[k])!==null&&parseValue(state.ppm[k])>0)}
 function parseValue(raw){const s=String(raw).trim().replaceAll(',','');if(!s||!/^\d+(?:\.\d*)?$/.test(s))return null;const n=Number(s);return Number.isFinite(n)&&n>=0?n:null}
 function output(value,digits){return value===null||!Number.isFinite(value)?'—':value.toLocaleString('ko-KR',{minimumFractionDigits:digits,maximumFractionDigits:digits})}
 function updateLevel(){
  if(state.tab==='chlorine')return;
+ showStamp(state.tab);
  const threshold=0.30;
  const before=parseValue(state.levels[state.tab].before),now=parseValue(state.levels[state.tab].now);
  $('levelThreshold').textContent=threshold.toFixed(2)+'m';
@@ -157,6 +166,7 @@ function updateLevel(){
  result.innerHTML='24시간 감소 <b>'+output(drop,2)+'m</b> · 예상 <strong'+warning+'>'+days+'일 '+remainHours+'시간</strong>'+(hours<=72?' · 교체 시기 주의':'');
 }
 function updateCylinder(){
+ showStamp('chlorine');
  const flow=parseValue(state.flow),weight=parseValue(state.cylinderWeight);
  const rates=['pre','mid','post'].map(key=>{const ppm=parseValue(state.ppm[key]);return flow!==null&&ppm!==null?flow*ppm/1000:0});
  const anyEntered=['pre','mid','post'].some(key=>parseValue(state.ppm[key])!==null);
@@ -184,10 +194,12 @@ document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click
 document.querySelectorAll('[data-stage]').forEach(btn=>btn.addEventListener('click',()=>{state.stage=btn.dataset.stage;persist();render()}));
 flowEl.addEventListener('input',()=>{state.flow=flowEl.value;persist();update()});ppmEl.addEventListener('input',()=>{state.ppm[currentKey()]=ppmEl.value;persist();update()});cylinderWeightEl.addEventListener('input',()=>{state.cylinderWeight=cylinderWeightEl.value;persist();updateCylinder()});
 for(const [el,field] of [[levelBeforeEl,'before'],[levelNowEl,'now']]){el.addEventListener('input',()=>{if(state.tab==='chlorine')return;state.levels[state.tab][field]=el.value;persist();updateLevel();});}
+$('cylinderConfirm').addEventListener('click',()=>{if(!validCylinder()){alert('총중량, 합산유량 및 염소 주입률을 확인해 주세요.');return;}markStamp('chlorine',true);cylinderWeightEl.blur();});
+$('levelConfirm').addEventListener('click',()=>{if(!validLevel(state.tab)){alert('24시간 전 수위와 현재 수위를 입력해 주세요.');return;}markStamp(state.tab,true);levelBeforeEl.blur();levelNowEl.blur();});
 // Android Chrome: click/focus on editable text selects full old value, so typing replaces it.
 for(const el of [flowEl,ppmEl,cylinderWeightEl,levelBeforeEl,levelNowEl]){el.addEventListener('focus',()=>{if(el.value){requestAnimationFrame(()=>{try{el.select()}catch(_){}})}});el.addEventListener('click',()=>{if(el.value){try{el.select()}catch(_){}}});}
 render();
-if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v1.9-level-030').catch(()=>{}));}
+if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v2.1-confirm-button').catch(()=>{}));}
 })();
 </script>
 </body></html>
