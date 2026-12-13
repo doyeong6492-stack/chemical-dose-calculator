@@ -138,7 +138,7 @@ footer{margin-top:8px}
 <details id="levelBox" class="level-box hidden"><summary>약품 탱크 교체 예상</summary>
 <div class="level-body">
 <div class="level-fields"><div><label for="levelBefore">24시간 전 수위 (m)</label><input id="levelBefore" type="text" inputmode="decimal" autocomplete="off" placeholder="예: 1.56"></div><div><label for="levelNow">현재 수위 (m)</label><input id="levelNow" type="text" inputmode="decimal" autocomplete="off" placeholder="예: 1.49"></div><button type="button" class="estimate-confirm" id="levelConfirm">입력</button></div>
-<div class="level-meta">교체 기준 <strong id="levelThreshold">0.30m</strong> · 최근 24시간 수위 변화 기준</div>
+<div class="level-meta">교체 기준 <strong id="levelThreshold">0.28m</strong> · 최근 24시간 수위 변화 기준</div>
 <div class="level-result" aria-live="polite"><span id="levelResult">두 수위를 입력해 주세요.</span></div>
 <div class="estimate-stamp"><span id="levelStamp">마지막 확인 · 기록 없음</span><span class="estimate-projection" id="levelProjection"></span></div>
 <div class="level-meta">추정치입니다. 보충·유량 변동·수위계 오차에 따라 실제 교체 시점은 달라질 수 있습니다.</div>
@@ -162,7 +162,8 @@ const flowEl=$('flow'),ppmEl=$('ppm'),stages=$('stages'),desc=$('description'),c
 function currentKey(){return state.tab==='chlorine'?state.stage:state.tab}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(_){}}
 function formatStamp(value){if(!value)return '마지막 확인 · 기록 없음';const d=new Date(value);if(!Number.isFinite(d.getTime()))return '마지막 확인 · 기록 없음';const p=n=>String(n).padStart(2,'0');return `마지막 확인 · ${d.getFullYear()}.${p(d.getMonth()+1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`}
-function getLevelHours(type){const v=state.levels[type],before=parseValue(v.before),now=parseValue(v.now),threshold=0.30;if(before===null||now===null)return null;if(now<=threshold)return 0;const drop=before-now;if(drop<0.01-1e-8)return null;return (now-threshold)/drop*24}
+function levelThreshold(type){return type==='coagulant'?0.28:0.22}
+function getLevelHours(type){const v=state.levels[type],before=parseValue(v.before),now=parseValue(v.now),threshold=levelThreshold(type);if(before===null||now===null)return null;if(now<=threshold)return 0;const drop=before-now;if(drop<0.01-1e-8)return null;return (now-threshold)/drop*24}
 function getCylinderHours(){const flow=parseValue(state.flow),weight=parseValue(state.cylinderWeight);if(flow===null||weight===null||weight<550)return null;const usage=['pre','mid','post'].reduce((sum,k)=>sum+flow*(parseValue(state.ppm[k])||0)/1000,0);return usage>0?(weight-550)/usage:null}
 function showStamp(type){$(type==='chlorine'?'cylinderStamp':'levelStamp').textContent=formatStamp(state.estimateTimes[type]);const el=$(type==='chlorine'?'cylinderProjection':'levelProjection');const projection=state.estimateProjections[type];el.textContent='';el.classList.remove('soon');if(!projection||!state.estimateTimes[type])return;const d=new Date(projection),confirmed=new Date(state.estimateTimes[type]);if(!Number.isFinite(d.getTime())||!Number.isFinite(confirmed.getTime()))return;const p=n=>String(n).padStart(2,'0');el.textContent=`예상 교체 · ${d.getFullYear()}.${p(d.getMonth()+1)}.${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;if(d.getTime()-confirmed.getTime()<=72*3600000)el.classList.add('soon')}
 function markStamp(type,valid){if(!valid)return false;const hours=type==='chlorine'?getCylinderHours():getLevelHours(type);if(hours===null||!Number.isFinite(hours)||hours<0){alert('교체 예상시간을 계산할 수 없습니다. 입력값을 확인해 주세요.');return false;}const now=Date.now();state.estimateTimes[type]=new Date(now).toISOString();state.estimateProjections[type]=new Date(now+hours*3600000).toISOString();persist();showStamp(type);return true}
@@ -173,7 +174,7 @@ function output(value,digits){return value===null||!Number.isFinite(value)?'—'
 function updateLevel(){
  if(state.tab==='chlorine')return;
  showStamp(state.tab);
- const threshold=0.30;
+ const threshold=levelThreshold(state.tab);
  const before=parseValue(state.levels[state.tab].before),now=parseValue(state.levels[state.tab].now);
  $('levelThreshold').textContent=threshold.toFixed(2)+'m';
  const result=$('levelResult');
