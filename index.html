@@ -114,12 +114,26 @@ footer{margin-top:8px}
 .stock-panel[open] summary::after{content:'⌃'}
 .stock-inner{margin-top:10px}.stock-input-row{display:flex;gap:9px;align-items:end}.stock-input-row>div{flex:1;min-width:0}.stock-input-row label{display:block;font-size:12px;font-weight:700;color:#52737f;margin-bottom:5px}.stock-input-row input{width:100%;height:40px;padding:0 9px;border-radius:10px;font-size:18px}
 .stock-output{margin-top:10px;font-size:12px;color:#52737f;line-height:1.8}.stock-output strong{font-size:19px;color:#087e93}.stock-date{font-size:18px;font-weight:800;color:#087e93;margin-top:4px}.stock-note{font-size:11px;color:#718995;margin-top:6px;line-height:1.5}
+
+/* v2.6 installation guide */
+header .app-heading{flex:1;min-width:0}
+.install-guide-button{flex-shrink:0;border:1px solid #b7dce5;background:#f0fbfd;color:#08798b;border-radius:10px;padding:9px 10px;font-size:12px;font-weight:750;white-space:nowrap;cursor:pointer}
+.install-guide-panel{border:1px solid #cfe7eb;background:#f5fbfd;border-radius:15px;padding:14px 15px;margin:-9px 0 17px;font-size:13px;line-height:1.65}
+.install-guide-panel h2{font-size:16px;margin:0 0 8px}.install-guide-panel h3{font-size:14px;margin:12px 0 3px}.install-guide-panel ol{margin:3px 0 8px;padding-left:22px}.install-guide-panel li{margin:4px 0}.install-guide-panel p{margin:8px 0 0;color:#627d89;font-size:12px}
+@media(max-width:390px){header{gap:8px}header img{width:42px;height:42px}h1{font-size:20px}.install-guide-button{padding:8px 7px;font-size:11px}}
 </style>
 </head>
 <body>
 <main>
 <section class="app-card" aria-label="약품 투입량 계산기">
-<header><img src="./icon-192-white-v1.6-white.png" alt="" aria-hidden="true"><div><h1>약품 투입량 계산기</h1><p class="subtitle">정수장 현장 점검용 · 개인 계산기</p></div></header>
+<header><img src="./icon-192-white-v1.6-white.png" alt="" aria-hidden="true"><div class="app-heading"><h1>약품 투입량 계산기</h1><p class="subtitle">정수장 현장 점검용 · 개인 계산기</p></div><button type="button" class="install-guide-button" id="install-guide-button" aria-controls="install-guide-panel" aria-expanded="false">설치 안내</button></header>
+<div class="install-guide-panel" id="install-guide-panel" hidden>
+<h2>📱 홈 화면에 설치하기</h2>
+<h3>안드로이드 · Chrome</h3><ol><li>Chrome에서 이 앱 주소를 엽니다.</li><li>오른쪽 위 ⋮ 메뉴를 누릅니다.</li><li>‘앱 설치’ 또는 ‘홈 화면에 추가’를 선택하고 확인합니다.</li></ol>
+<h3>안드로이드 · 삼성 인터넷</h3><ol><li>삼성 인터넷에서 앱 주소를 엽니다.</li><li>메뉴(≡)를 누릅니다.</li><li>‘현재 페이지 추가’ → ‘홈 화면’을 선택합니다.</li></ol>
+<h3>아이폰 · Safari</h3><ol><li>Safari에서 앱 주소를 엽니다.</li><li>공유 버튼을 누릅니다.</li><li>‘홈 화면에 추가’ → ‘추가’를 누릅니다.</li></ol>
+<p>브라우저 버전에 따라 메뉴 이름이 다를 수 있습니다. 설치 메뉴가 보이지 않으면 브라우저 메뉴에서 ‘홈 화면에 추가’를 찾아보세요.</p>
+</div>
 <div class="tabs" role="tablist" aria-label="약품 종류">
 <button type="button" class="tab" role="tab" data-tab="coagulant" aria-selected="true">응집제</button>
 <button type="button" class="tab" role="tab" data-tab="chlorine" aria-selected="false">염소</button>
@@ -166,6 +180,10 @@ footer{margin-top:8px}
 </main>
 <script>
 (()=>{'use strict';
+
+const installGuideButton=document.getElementById('install-guide-button');
+const installGuidePanel=document.getElementById('install-guide-panel');
+if(installGuideButton&&installGuidePanel){installGuideButton.addEventListener('click',()=>{const show=installGuidePanel.hidden;installGuidePanel.hidden=!show;installGuideButton.setAttribute('aria-expanded',String(show));installGuideButton.textContent=show?'안내 닫기':'설치 안내';});}
 const KEY='chemical-dose-calculator:v1';
 const defaults={tab:'coagulant',stage:'pre',flow:'',ppm:{coagulant:'',pre:'',mid:'',post:'',hypochlorite:''},cylinderWeight:'',stockCount:'',stockConfirmed:null,stockProjection:null,stockConfirmedRemain:null,stockConfirmedHours:null,levels:{coagulant:{before:'',now:''},hypochlorite:{before:'',now:''}},estimateTimes:{coagulant:null,chlorine:null,hypochlorite:null},estimateProjections:{coagulant:null,chlorine:null,hypochlorite:null}};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(_){saved={}}
@@ -265,7 +283,7 @@ $('stopwatchReset').addEventListener('click',()=>{stopwatchRunning=false;if(stop
 // Android Chrome: click/focus on editable text selects full old value, so typing replaces it.
 for(const el of [flowEl,ppmEl,cylinderWeightEl,stockCountEl,levelBeforeEl,levelNowEl]){el.addEventListener('focus',()=>{if(el.value){requestAnimationFrame(()=>{try{el.select()}catch(_){}})}});el.addEventListener('click',()=>{if(el.value){try{el.select()}catch(_){}}});}
 render();
-if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v2.3-stopwatch-projection').catch(()=>{}));}
+if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v2.6-install-guide').catch(()=>{}));}
 })();
 </script>
 </body></html>
