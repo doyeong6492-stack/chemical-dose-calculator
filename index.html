@@ -107,6 +107,13 @@ footer{margin-top:8px}
 .estimate-stamp{display:flex;gap:6px 12px;align-items:center;flex-wrap:wrap}
 .estimate-projection{color:#247b62;font-weight:750}
 .estimate-projection.soon{color:#b65c27}
+.stock-panel{margin-top:12px;border-top:1px solid #cfe5e9;padding-top:10px}
+.stock-panel summary{cursor:pointer;font-size:13px;font-weight:750;color:#52737f;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.stock-panel summary::-webkit-details-marker{display:none}
+.stock-panel summary::after{content:'⌄';font-size:18px}
+.stock-panel[open] summary::after{content:'⌃'}
+.stock-inner{margin-top:10px}.stock-input-row{display:flex;gap:9px;align-items:end}.stock-input-row>div{flex:1;min-width:0}.stock-input-row label{display:block;font-size:12px;font-weight:700;color:#52737f;margin-bottom:5px}.stock-input-row input{width:100%;height:40px;padding:0 9px;border-radius:10px;font-size:18px}
+.stock-output{margin-top:10px;font-size:12px;color:#52737f;line-height:1.8}.stock-output strong{font-size:19px;color:#087e93}.stock-date{font-size:18px;font-weight:800;color:#087e93;margin-top:4px}.stock-note{font-size:11px;color:#718995;margin-top:6px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -134,6 +141,14 @@ footer{margin-top:8px}
 <div class="cylinder-result"><span>예상 남은 시간 <strong id="cylinderHours">—</strong></span></div>
 <div class="estimate-stamp"><span id="cylinderStamp">마지막 확인 · 기록 없음</span><span class="estimate-projection" id="cylinderProjection"></span></div>
 <div class="cylinder-meta">계산 참고용 · 실제 용기 무게와 사용량 변동에 따라 차이가 있습니다.</div>
+<details class="stock-panel" id="stockBox"><summary>염소 전체 재고 소진 예상</summary><div class="stock-inner">
+<div class="stock-input-row"><div><label for="stockCount">예비 용기 개수 (현재 사용 중인 용기 제외)</label><input id="stockCount" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 3"></div><button type="button" class="estimate-confirm" id="stockConfirm">입력</button></div>
+<div class="stock-note">예비 용기 1개당 염소 900kg 가정 (총중량 1,450kg − 용기 550kg)</div>
+<div class="stock-output">총 염소 잔량 <strong id="stockRemain">—</strong> kg · 사용 가능 <strong id="stockDays">—</strong></div>
+<div class="stock-date" id="stockDate">예상 소진 · —</div>
+<div class="estimate-stamp" id="stockStamp">마지막 확인 · 기록 없음</div>
+<div class="stock-note">현재 전·중·후염소 합산 주입량이 유지된다는 가정입니다. 실제 용기 충전량·유량 변동에 따라 달라집니다.</div>
+</div></details>
 </div></details>
 <details id="levelBox" class="level-box hidden"><summary>약품 탱크 교체 예상</summary>
 <div class="level-body">
@@ -152,12 +167,13 @@ footer{margin-top:8px}
 <script>
 (()=>{'use strict';
 const KEY='chemical-dose-calculator:v1';
-const defaults={tab:'coagulant',stage:'pre',flow:'',ppm:{coagulant:'',pre:'',mid:'',post:'',hypochlorite:''},cylinderWeight:'',levels:{coagulant:{before:'',now:''},hypochlorite:{before:'',now:''}},estimateTimes:{coagulant:null,chlorine:null,hypochlorite:null},estimateProjections:{coagulant:null,chlorine:null,hypochlorite:null}};
+const defaults={tab:'coagulant',stage:'pre',flow:'',ppm:{coagulant:'',pre:'',mid:'',post:'',hypochlorite:''},cylinderWeight:'',stockCount:'',stockConfirmed:null,stockProjection:null,stockConfirmedRemain:null,stockConfirmedHours:null,levels:{coagulant:{before:'',now:''},hypochlorite:{before:'',now:''}},estimateTimes:{coagulant:null,chlorine:null,hypochlorite:null},estimateProjections:{coagulant:null,chlorine:null,hypochlorite:null}};
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(_){saved={}}
 const state={...defaults,...saved,ppm:{...defaults.ppm,...(saved.ppm||{})},levels:{coagulant:{...defaults.levels.coagulant,...(saved.levels?.coagulant||{})},hypochlorite:{...defaults.levels.hypochlorite,...(saved.levels?.hypochlorite||{})}},estimateTimes:{...defaults.estimateTimes,...(saved.estimateTimes||{})},estimateProjections:{...defaults.estimateProjections,...(saved.estimateProjections||{})}};
 if(!['coagulant','chlorine','hypochlorite'].includes(state.tab))state.tab='coagulant';
 if(!['pre','mid','post'].includes(state.stage))state.stage='pre';
 const $=id=>document.getElementById(id);
+const stockCountEl=$('stockCount');
 const flowEl=$('flow'),ppmEl=$('ppm'),stages=$('stages'),desc=$('description'),cylinderWeightEl=$('cylinderWeight'),levelBeforeEl=$('levelBefore'),levelNowEl=$('levelNow');
 function currentKey(){return state.tab==='chlorine'?state.stage:state.tab}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(_){}}
@@ -189,6 +205,19 @@ function updateLevel(){
  const warning=hours<=72?' class="warning"':'';
  result.innerHTML='24시간 감소 <b>'+output(drop,2)+'m</b> · 예상 <strong'+warning+'>'+days+'일 '+remainHours+'시간</strong>'+(hours<=72?' · 교체 시기 주의':'');
 }
+function chlorineUsage(){const flow=parseValue(state.flow);if(flow===null)return null;const vals=['pre','mid','post'].map(k=>parseValue(state.ppm[k]));if(!vals.some(v=>v!==null))return null;return flow*vals.reduce((sum,v)=>sum+(v||0),0)/1000}
+function updateStock(){
+ const count=parseValue(state.stockCount),weight=parseValue(state.cylinderWeight),usage=chlorineUsage();
+ const valid=count!==null&&Number.isInteger(count)&&weight!==null&&weight>=550&&usage!==null&&usage>0;
+ const remain=valid?Math.max(0,weight-550)+count*900:null;
+ const hours=valid?remain/usage:null;
+ $('stockRemain').textContent=output(remain,1);
+ $('stockDays').textContent=hours===null?'—':`${Math.floor(hours/24)}일 ${Math.floor(hours%24)}시간`;
+ $('stockStamp').textContent=formatStamp(state.stockConfirmed);
+ const d=state.stockProjection?new Date(state.stockProjection):null;
+ if(d&&Number.isFinite(d.getTime())){const p=n=>String(n).padStart(2,'0');$('stockDate').textContent=`예상 소진 · ${d.getFullYear()}년 ${d.getMonth()+1}월 ${d.getDate()}일 ${p(d.getHours())}:${p(d.getMinutes())}`;}
+ else $('stockDate').textContent='예상 소진 · 입력 버튼을 눌러 확인';
+}
 function updateCylinder(){
  showStamp('chlorine');
  const flow=parseValue(state.flow),weight=parseValue(state.cylinderWeight);
@@ -200,6 +229,7 @@ function updateCylinder(){
  $('cylinderRemain').textContent=output(remain,1);
  const hours=usage!==null&&usage>0&&weight!==null&&weight>=550?remain/usage:null;
  $('cylinderHours').textContent=hours===null?'—':`${output(hours,1)}시간 (약 ${Math.floor(hours/24)}일 ${Math.floor(hours%24)}시간)`;
+ updateStock();
 }
 function update(){const flow=parseValue(flowEl.value),ppm=parseValue(ppmEl.value);const valid=flow!==null&&ppm!==null;
 $('flowError').classList.toggle('show',flowEl.value.trim()!==''&&flow===null);
@@ -213,12 +243,19 @@ $('stopwatchBox').classList.toggle('hidden',state.tab!=='coagulant');$('cylinder
 document.querySelectorAll('[data-stage]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.stage===state.stage)));
 $('secondaryBox').classList.toggle('hidden',state.tab!=='coagulant');$('mainResultLabel').textContent=state.tab==='coagulant'?'분당 목표 투입량':'시간당 목표 투입량';$('mainUnit').textContent=state.tab==='coagulant'?'L/min':state.tab==='chlorine'?'kg/h':'L/h';
 $('formula').innerHTML=state.tab==='coagulant'?'응집제: (합산유량 × ppm) ÷ 60,000 = L/min<br>10초당 mL: (합산유량 × ppm) ÷ 360':state.tab==='chlorine'?'염소: (합산유량 × ppm) ÷ 1,000 = kg/h':'차염: (합산유량 × ppm) ÷ (0.12 × 1,000) = L/h (현장 잠정식)';
-flowEl.value=state.flow;ppmEl.value=state.ppm[currentKey()]??'';cylinderWeightEl.value=state.cylinderWeight??'';if(state.tab!=='chlorine'){levelBeforeEl.value=state.levels[state.tab].before;levelNowEl.value=state.levels[state.tab].now;updateLevel();}update();}
+flowEl.value=state.flow;ppmEl.value=state.ppm[currentKey()]??'';cylinderWeightEl.value=state.cylinderWeight??'';stockCountEl.value=state.stockCount??'';if(state.tab!=='chlorine'){levelBeforeEl.value=state.levels[state.tab].before;levelNowEl.value=state.levels[state.tab].now;updateLevel();}update();}
 document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{state.tab=btn.dataset.tab;persist();render()}));
 document.querySelectorAll('[data-stage]').forEach(btn=>btn.addEventListener('click',()=>{state.stage=btn.dataset.stage;persist();render()}));
 flowEl.addEventListener('input',()=>{state.flow=flowEl.value;persist();update()});ppmEl.addEventListener('input',()=>{state.ppm[currentKey()]=ppmEl.value;persist();update()});cylinderWeightEl.addEventListener('input',()=>{state.cylinderWeight=cylinderWeightEl.value;persist();updateCylinder()});
 for(const [el,field] of [[levelBeforeEl,'before'],[levelNowEl,'now']]){el.addEventListener('input',()=>{if(state.tab==='chlorine')return;state.levels[state.tab][field]=el.value;persist();updateLevel();});}
 $('cylinderConfirm').addEventListener('click',()=>{if(!validCylinder()){alert('총중량, 합산유량 및 염소 주입률을 확인해 주세요.');return;}markStamp('chlorine',true);cylinderWeightEl.blur();});
+stockCountEl.addEventListener('input',()=>{state.stockCount=stockCountEl.value;persist();updateStock()});
+$('stockConfirm').addEventListener('click',()=>{
+ const count=parseValue(state.stockCount),weight=parseValue(state.cylinderWeight),usage=chlorineUsage();
+ if(count===null||!Number.isInteger(count)||weight===null||weight<550||usage===null||usage<=0){alert('예비 용기 개수(정수), 현재 총중량, 유량 및 염소 주입률을 확인해 주세요.');return;}
+ const remain=weight-550+count*900,hours=remain/usage,now=Date.now();
+ state.stockConfirmed=new Date(now).toISOString();state.stockProjection=new Date(now+hours*3600000).toISOString();state.stockConfirmedRemain=remain;state.stockConfirmedHours=hours;persist();updateStock();stockCountEl.blur();
+});
 $('levelConfirm').addEventListener('click',()=>{if(!validLevel(state.tab)){alert('24시간 전 수위와 현재 수위를 입력해 주세요.');return;}markStamp(state.tab,true);levelBeforeEl.blur();levelNowEl.blur();});
 // 10-second stopwatch: elapsed time uses a monotonic clock, independent of frame cadence.
 let stopwatchRunning=false,stopwatchStartTime=0,stopwatchFrame=null;
@@ -226,7 +263,7 @@ function paintStopwatch(){if(!stopwatchRunning)return;const elapsed=Math.min(10,
 $('stopwatchStart').addEventListener('click',()=>{if(stopwatchFrame!==null)cancelAnimationFrame(stopwatchFrame);stopwatchRunning=true;stopwatchStartTime=performance.now();$('stopwatchTime').textContent='0.0초';$('stopwatchStart').textContent='다시 시작';stopwatchFrame=requestAnimationFrame(paintStopwatch)});
 $('stopwatchReset').addEventListener('click',()=>{stopwatchRunning=false;if(stopwatchFrame!==null)cancelAnimationFrame(stopwatchFrame);stopwatchFrame=null;$('stopwatchTime').textContent='0.0초';$('stopwatchStart').textContent='시작'});
 // Android Chrome: click/focus on editable text selects full old value, so typing replaces it.
-for(const el of [flowEl,ppmEl,cylinderWeightEl,levelBeforeEl,levelNowEl]){el.addEventListener('focus',()=>{if(el.value){requestAnimationFrame(()=>{try{el.select()}catch(_){}})}});el.addEventListener('click',()=>{if(el.value){try{el.select()}catch(_){}}});}
+for(const el of [flowEl,ppmEl,cylinderWeightEl,stockCountEl,levelBeforeEl,levelNowEl]){el.addEventListener('focus',()=>{if(el.value){requestAnimationFrame(()=>{try{el.select()}catch(_){}})}});el.addEventListener('click',()=>{if(el.value){try{el.select()}catch(_){}}});}
 render();
 if('serviceWorker'in navigator){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js?v=v2.3-stopwatch-projection').catch(()=>{}));}
 })();
