@@ -1,4 +1,4 @@
-const CACHE='chemical-dose-calculator-v2.6-install-guide';
+const CACHE='chemical-dose-calculator-v2.7-samsung-install-guide';
 const ASSETS=['./','./index.html','./manifest.webmanifest','./icon-192-white-v1.6-white.png','./icon-512-white-v1.6-white.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('chemical-dose-calculator-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
